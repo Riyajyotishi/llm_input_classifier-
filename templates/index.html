@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>LLM Input Classifier</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<div class="container">
+    <h1>LLM Input Classifier</h1>
+    <p class="subtitle">Detect URLs, random strings & sensitive queries</p>
+
+    <textarea
+        id="userInput"
+        placeholder="Enter text here..."
+        onkeydown="handleEnter(event)"
+    ></textarea>
+
+    <div class="btn-row">
+        <button onclick="classifyText()">Classify</button>
+        <button class="secondary" onclick="clearAll()">Clear</button>
+    </div>
+
+    <div id="loader" class="loader hidden"></div>
+
+    <div id="result" class="result-box"></div>
+
+    <!-- ✅ Confidence Progress -->
+    <div id="confidenceBox" class="confidence hidden">
+        <div class="confidence-label">
+            Confidence: <span id="confidenceValue">0%</span>
+        </div>
+        <div class="progress">
+            <div id="progressBar" class="progress-bar"></div>
+        </div>
+    </div>
+
+    <div id="history" class="history hidden">
+        <strong>Last input:</strong>
+        <span id="lastInput"></span>
+    </div>
+</div>
+
+<script>
+function handleEnter(e) {
+    if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        classifyText();
+    }
+}
+
+function clearAll() {
+    document.getElementById("userInput").value = "";
+    document.getElementById("result").innerText = "";
+    document.getElementById("confidenceBox").classList.add("hidden");
+    document.getElementById("history").classList.add("hidden");
+}
+
+async function classifyText() {
+    const text = document.getElementById("userInput").value.trim();
+    const loader = document.getElementById("loader");
+    const resultBox = document.getElementById("result");
+    const confidenceBox = document.getElementById("confidenceBox");
+    const progressBar = document.getElementById("progressBar");
+    const confidenceValue = document.getElementById("confidenceValue");
+    const historyBox = document.getElementById("history");
+    const lastInput = document.getElementById("lastInput");
+    const button = document.querySelector("button");
+
+    if (!text) {
+        resultBox.innerText = "Please enter some text.";
+        resultBox.className = "result-box danger";
+        return;
+    }
+
+    loader.classList.remove("hidden");
+    button.disabled = true;
+    button.innerText = "Analyzing...";
+
+    resultBox.innerText = "";
+    resultBox.className = "result-box";
+    confidenceBox.classList.add("hidden");
+
+    try {
+        const response = await fetch("/classify", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text })
+        });
+
+        const data = await response.json();
+
+        resultBox.innerText = "Result: " + data.result;
+        resultBox.classList.add(
+            data.result.toLowerCase().includes("sensitive") ? "danger" : "safe"
+        );
+
+        if (data.confidence !== undefined) {
+            const percent = Math.round(data.confidence * 100);
+            confidenceValue.innerText = percent + "%";
+            progressBar.style.width = percent + "%";
+
+            progressBar.className = "progress-bar " +
+                (percent >= 75 ? "high" : percent >= 40 ? "medium" : "low");
+
+            confidenceBox.classList.remove("hidden");
+        }
+
+        lastInput.innerText = text;
+        historyBox.classList.remove("hidden");
+
+    } catch {
+        resultBox.innerText = "Server error. Try again.";
+        resultBox.className = "result-box danger";
+    }
+
+    loader.classList.add("hidden");
+    button.disabled = false;
+    button.innerText = "Classify";
+}
+</script>
+
+</body>
+</html>
